@@ -540,6 +540,28 @@
     "team": "8U",
     "kind": "tournament",
     "title": "Potential MAHA Tournament in TC",
+    "start": "2027-02-12T11:00:00-05:00",
+    "end": "2027-02-12T12:00:00-05:00",
+    "tbd": true,
+    "address": "Centre Ice Arena",
+    "uid": "8a15a824-5785-4a3e-946f-08b3714c4441@sportsengine.com"
+  },
+  {
+    "src": "sportsengine",
+    "team": "8U",
+    "kind": "tournament",
+    "title": "Potential MAHA Tournament in TC",
+    "start": "2027-02-13T11:00:00-05:00",
+    "end": "2027-02-13T12:00:00-05:00",
+    "tbd": true,
+    "address": "Centre Ice Arena",
+    "uid": "259354fa-5603-4577-be7c-bdaef0011d9c@sportsengine.com"
+  },
+  {
+    "src": "sportsengine",
+    "team": "8U",
+    "kind": "tournament",
+    "title": "Potential MAHA Tournament in TC",
     "start": "2027-02-14T11:00:00-05:00",
     "end": "2027-02-14T12:00:00-05:00",
     "tbd": true,
@@ -600,5 +622,82 @@
     "tbd": true,
     "address": "West Shore Community Ice Arena",
     "uid": "b461c865-70a6-4fc4-88b6-b096f019cdab@sportsengine.com"
+  },
+  {
+    "src": "sportsengine",
+    "team": "8U",
+    "kind": "practice",
+    "title": "Practice",
+    "start": "2027-03-02T18:00:00-05:00",
+    "end": "2027-03-02T18:50:00-05:00",
+    "tbd": false,
+    "address": "West Shore Community Ice Arena",
+    "uid": "124bd7f0-bdf1-415b-a021-9e9169b88415@sportsengine.com"
+  },
+  {
+    "src": "sportsengine",
+    "team": "8U",
+    "kind": "practice",
+    "title": "Practice",
+    "start": "2027-03-04T18:00:00-05:00",
+    "end": "2027-03-04T18:50:00-05:00",
+    "tbd": false,
+    "address": "West Shore Community Ice Arena",
+    "uid": "4ac20227-4a01-4fb6-ad2f-0786fca3f3c7@sportsengine.com"
+  },
+  {
+    "src": "sportsengine",
+    "team": "8U",
+    "kind": "practice",
+    "title": "Practice",
+    "start": "2027-03-09T18:00:00-05:00",
+    "end": "2027-03-09T18:50:00-05:00",
+    "tbd": false,
+    "address": "West Shore Community Ice Arena",
+    "uid": "bee9fb8d-a78a-458b-a8e2-7de2c6653263@sportsengine.com"
+  },
+  {
+    "src": "sportsengine",
+    "team": "8U",
+    "kind": "practice",
+    "title": "Practice",
+    "start": "2027-03-11T18:00:00-05:00",
+    "end": "2027-03-11T18:50:00-05:00",
+    "tbd": false,
+    "address": "West Shore Community Ice Arena",
+    "uid": "98a49711-31c5-456f-aab7-b937d1b56a84@sportsengine.com"
+  },
+  {
+    "src": "sportsengine",
+    "team": "8U",
+    "kind": "tournament",
+    "title": "Mite Cup 8U State Playoff",
+    "start": "2027-03-12T20:00:00-05:00",
+    "end": "2027-03-12T21:00:00-05:00",
+    "tbd": true,
+    "address": "Suburban Ice Rochester",
+    "uid": "cd07af13-4504-4165-b5c8-69d403228408@sportsengine.com"
+  },
+  {
+    "src": "sportsengine",
+    "team": "8U",
+    "kind": "tournament",
+    "title": "Mite Cup 8U State Playoff",
+    "start": "2027-03-13T20:00:00-05:00",
+    "end": "2027-03-13T21:00:00-05:00",
+    "tbd": true,
+    "address": "Suburban Ice Rochester",
+    "uid": "dc7e91cd-e585-4832-ae91-249cc1a61e69@sportsengine.com"
+  },
+  {
+    "src": "sportsengine",
+    "team": "8U",
+    "kind": "tournament",
+    "title": "Mite Cup 8U State Playoff",
+    "start": "2027-03-14T20:00:00-04:00",
+    "end": "2027-03-14T21:00:00-04:00",
+    "tbd": true,
+    "address": "Suburban Ice Rochester",
+    "uid": "6cb735f9-de2b-4e5f-8569-4250a6ca8939@sportsengine.com"
   }
 ]
