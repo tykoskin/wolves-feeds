@@ -2,12 +2,27 @@ name: Update feeds
 
 on:
   schedule:
+    # Backup. GitHub often skips this cron, so do not rely on it.
     - cron: '17 */2 * * *'
   workflow_dispatch:
+  push:
+    # An external scheduler commits data/heartbeat.json when the site is stale.
+    # That push is the reliable rebuild. Also rebuild when the site, the feed
+    # script, or this workflow changes on main.
+    # docs/** is not listed. This workflow only commits docs/, and a
+    # GITHUB_TOKEN push does not start workflows, so those commits cannot loop.
+    branches: [main]
+    paths:
+      - 'data/**'
+      - 'site/**'
+      - 'gamesheet_feed.py'
+      - '.github/workflows/update-feeds.yml'
 
 permissions:
   contents: write
 
+# One rebuild at a time. A second push waits, so two runs cannot race a push to docs/.
+# cancel-in-progress stays false so a queued heartbeat still rebuilds after the run ahead of it.
 concurrency:
   group: update-feeds
   cancel-in-progress: false
@@ -17,36 +32,37 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+    - uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
 
-      - name: Build feeds
-        # 12U and 10U from GameSheet. 8U from the SportsEngine iCal (no GameSheet at 8U).
-        # A failed 8U fetch leaves the previous wolves-8u files and sportsengine-8u.json.
-        run: python3 gamesheet_feed.py
+    - name: Build feeds
+      # 12U and 10U from GameSheet, including 12U tournament seasons. 8U from the
+      # SportsEngine iCal (no GameSheet at 8U).
+      # A failed 8U fetch leaves the previous wolves-8u files and sportsengine-8u.json.
+      run: python3 gamesheet_feed.py
 
-      - name: Build schedule page
-        # Fail-soft: never blocks the feed commit below. If the club Outlook calendar
-        # cannot be read, the previous page's club events are kept. Also refreshes the
-        # Lakeshore Badgers tab from the Crossbar games-only calendar. A failed Badgers
-        # fetch keeps docs/badgers.json, then data/badgers-static.ics, and does not
-        # fail this step. Builds the site root (docs/index.html), turns /schedule/
-        # into a redirect to /, and keeps docs/CNAME.
-        continue-on-error: true
-        timeout-minutes: 4
-        run: python3 site/build_site.py docs
+    - name: Build schedule page
+      # Fail-soft: never blocks the feed commit below. If the club Outlook calendar
+      # cannot be read, the previous page's club events are kept. Also refreshes the
+      # Lakeshore Badgers tab from the Crossbar games-only calendar. A failed Badgers
+      # fetch keeps docs/badgers.json, then data/badgers-static.ics, and does not
+      # fail this step. Builds the site root (docs/index.html), turns /schedule/
+      # into a redirect to /, and keeps docs/CNAME.
+      continue-on-error: true
+      timeout-minutes: 4
+      run: python3 site/build_site.py docs
 
-      - name: Commit changed feeds
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/
-          if git diff --cached --quiet; then
-            echo "No feed changes."
-          else
-            git commit -m "Update feeds $(date -u +'%Y-%m-%d %H:%M UTC')"
-            git push
-          fi
+    - name: Commit changed feeds
+      run: |
+        git config user.name "github-actions[bot]"
+        git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+        git add docs/
+        if git diff --cached --quiet; then
+          echo "No feed changes."
+        else
+          git commit -m "Update feeds $(date -u +'%Y-%m-%d %H:%M UTC')"
+          git push
+        fi
