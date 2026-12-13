@@ -3,12 +3,15 @@
 
 12U and 10U: the server-rendered game JSON embedded in
 https://gamesheetstats.com/seasons/<season>/teams/<team>/schedule
+EXTRA_SEASONS adds other GameSheet seasons for a team (a tournament). Each
+entry is (season id, that season's Wolves team id). Those games are merged
+into the team's feed. A failed extra season is skipped. A failed regular
+season keeps that team's old files.
 8U has no GameSheet page (age). Its feed is the public SportsEngine iCal
 calendar (SPORTSENGINE_8U). A failed SportsEngine fetch leaves
 docs/wolves-8u.rss, docs/wolves-8u.ics, and docs/sportsengine-8u.json in place.
 Standard library only. Writes into docs/ (served by GitHub Pages).
-If a GameSheet team fetch fails, that team's old files are kept; exits nonzero
-only if every GameSheet fetch fails.
+The script exits nonzero only if every regular-season GameSheet fetch fails.
 """
 import html
 import json
@@ -26,6 +29,14 @@ TEAMS = [  # (team id, label, file slug)
     (576127, "12U", "wolves-12u"),
     (576206, "10U", "wolves-10u"),
 ]
+# Other GameSheet seasons merged into a team's feed.
+# Each entry is (season id, that season's West Shore Wolves team id).
+EXTRA_SEASONS = {
+    "12U": [
+        # Motown Snowdown, Big Bear tournament 4281, 12U Grizzly division.
+        (16989, 606201),
+    ],
+}
 BASE_URL = "https://events.westshorewolves.com/"
 CUSTOM_DOMAIN = "events.westshorewolves.com"  # GitHub Pages custom domain, kept in docs/CNAME
 GAME_MINUTES = 75
@@ -45,8 +56,46 @@ UA = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
 CHUNK_RE = re.compile(r'self\.__next_f\.push\(\[1,"(.*?)"\]\)</script>', re.S)
 
 
-def schedule_url(team):
-    return f"https://gamesheetstats.com/seasons/{SEASON}/teams/{team}/schedule"
+def schedule_url(team, season=None):
+    return f"https://gamesheetstats.com/seasons/{SEASON if season is None else season}/teams/{team}/schedule"
+
+
+def team_sources(team_id, label):
+    """(season id, Wolves team id) pairs: the regular season, then extras."""
+    return [(SEASON, team_id)] + list(EXTRA_SEASONS.get(label) or [])
+
+
+def load_team_games(team_id, label):
+    """Games for one Wolves team, regular season first, then EXTRA_SEASONS.
+
+    Returns (rows, notes). Each row is {"game", "team_id", "season"}, sorted
+    by start. Raises if the regular season cannot be read or has no games.
+    A failed extra season is skipped and named in notes; regular-season games
+    are still returned.
+    """
+    rows, notes, seen = [], [], set()
+    for i, (season, tid) in enumerate(team_sources(team_id, label)):
+        try:
+            found = extract_games(fetch(schedule_url(tid, season)), tid)
+            if not found:
+                raise RuntimeError("no games found in page")
+        except Exception as e:  # noqa: BLE001
+            if i == 0:
+                raise
+            notes.append(f"season {season} fetch failed")
+            print(f"WARNING {label} season {season}: {e}; skipping that season", file=sys.stderr)
+            continue
+        added = 0
+        for g in found:
+            gid = g.get("gameId")
+            if gid in seen:
+                continue
+            seen.add(gid)
+            rows.append({"game": g, "team_id": tid, "season": season})
+            added += 1
+        notes.append(f"season {season}: {added} games")
+    rows.sort(key=lambda r: r["game"].get("timeStampZulu") or "")
+    return rows, notes
 
 
 def fetch(url, tries=3, accept="text/html"):
@@ -81,7 +130,7 @@ def extract_games(page, team):
     return sorted(games.values(), key=lambda g: g["timeStampZulu"])
 
 
-def to_item(g, team, label):
+def to_item(g, team, label, season=None):
     home, vis = g["home"], g["visitor"]
     is_home = home.get("id") == team
     us, them = (home, vis) if is_home else (vis, home)
@@ -105,7 +154,7 @@ def to_item(g, team, label):
     return {
         "uid": f"gamesheet-{g['gameId']}-{team}@tykoskin.github.io",
         "title": title, "desc": desc, "start": start, "local": local,
-        "loc": loc, "link": schedule_url(team), "final": final, "label": label,
+        "loc": loc, "link": schedule_url(team, season), "final": final, "label": label,
     }
 
 
@@ -477,7 +526,7 @@ table{{border-collapse:collapse;width:100%}}td,th{{border-bottom:1px solid #ddd;
 code{{font-size:.8em;color:#555}}</style></head><body>
 <p><a href="../">&larr; Back to the schedule</a></p>
 <h1>West Shore Wolves Game Feeds</h1>
-<p>12U and 10U schedules from GameSheet (Adray Community Hockey 2026/27). 8U schedule from SportsEngine. Updated every 2 hours. Times are Eastern.</p>
+<p>12U and 10U schedules from GameSheet (Adray Community Hockey 2026/27, plus 12U tournament seasons). 8U schedule from SportsEngine. Rebuilt when the feeds update. Times are Eastern.</p>
 <h2>Subscribe</h2><ul>{feeds}</ul>
 <p>Calendar: copy an ICS link and add it as a subscribed calendar (Google: Other calendars, From URL; iPhone: Settings, Calendar, Accounts, Add Subscribed Calendar).</p>
 <h2>Upcoming games</h2><table><tr><th>Team</th><th>When</th><th>Game</th></tr>{rows}</table>
@@ -505,15 +554,13 @@ def main():
     all_items, status, ok = [], {}, 0
     for team, label, slug in TEAMS:
         try:
-            games = extract_games(fetch(schedule_url(team)), team)
-            if not games:
-                raise RuntimeError("no games found in page")
-            items = [to_item(g, team, label) for g in games]
+            rows, notes = load_team_games(team, label)
+            items = [to_item(r["game"], r["team_id"], label, r["season"]) for r in rows]
             write_feeds(items, slug, f"West Shore Wolves {label} Games", schedule_url(team))
             all_items += items
             ok += 1
-            status[label] = f"{len(items)} games"
-            print(f"{label}: {len(items)} games written to docs/{slug}.rss/.ics")
+            status[label] = f"{len(items)} games ({'; '.join(notes)})"
+            print(f"{label}: {len(items)} games written to docs/{slug}.rss/.ics ({'; '.join(notes)})")
         except Exception as e:  # noqa: BLE001
             status[label] = "fetch failed, kept previous files"
             print(f"WARNING {label}: {e}; keeping previous files", file=sys.stderr)

@@ -3,13 +3,16 @@
 
 Sources (standard library only, same approach as gamesheet_feed.py):
   1. GameSheet public schedule pages for 12U and 10U (games, rinks, opponents, logos, scores, LiveBarn).
+     EXTRA_SEASONS in gamesheet_feed.py adds tournament seasons for a team.
   2. The club's published Outlook calendar "West Shore Wolves Events" (the calendar behind
      events.westshorewolves.com): practices, tournaments, 8U, Learn to Play and WSCC rink sessions.
   3. SportsEngine's public iCal for 8U (no GameSheet at that age). See gamesheet_feed.SPORTSENGINE_8U.
   4. Lakeshore Badgers games from the public Crossbar games-only calendar (BADGERS_URL).
      Those games are a separate "Badgers" tab. They are not Wolves events: they stay out of the
      All view and out of the wolves.ics / wolves.rss feeds built by gamesheet_feed.py.
-GameSheet wins for any 12U/10U game it lists; the matching club calendar entry only adds its street address.
+GameSheet wins for any 12U/10U game it lists, including a tournament season. A club
+calendar game for that team within 3 hours is the same game (Outlook's "Pilar"
+spelling included) and is dropped. The club row only adds its street address.
 SportsEngine wins for an 8U-only item Outlook also lists (same day, same title). A club event posted
 for 8U and another team stays a single Outlook card. If the club Outlook calendar cannot be
 read, the previous page's club events are kept so practices and rink sessions stay on the page.
@@ -35,7 +38,7 @@ _parent = os.path.dirname(HERE)
 FEEDS_REPO = os.environ.get("FEEDS_REPO") or (
     _parent if os.path.isfile(os.path.join(_parent, "gamesheet_feed.py")) else "/workspace/wolves-feeds")
 sys.path.insert(0, FEEDS_REPO if os.path.isdir(FEEDS_REPO) else HERE)
-import gamesheet_feed as gs  # noqa: E402  (reuse SEASON, TEAMS, fetch, extract_games, TZ)
+import gamesheet_feed as gs  # noqa: E402  (reuse SEASON, TEAMS, load_team_games, TZ)
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else HERE
 SITE = "https://events.westshorewolves.com/"
@@ -132,14 +135,16 @@ def gamesheet_events():
     out, ok = [], []
     for team, label, _slug in gs.TEAMS:
         try:
-            games = gs.extract_games(gs.fetch(gs.schedule_url(team)), team)
+            rows, notes = gs.load_team_games(team, label)
         except Exception as e:  # noqa: BLE001
             print(f"WARNING GameSheet {label}: {e}", file=sys.stderr)
             continue
         ok.append(label)
-        for g in games:
+        print(f"GameSheet {label}: {'; '.join(notes)}")
+        for row in rows:
+            g, tid, season = row["game"], row["team_id"], row["season"]
             home, vis = g["home"], g["visitor"]
-            is_home = home.get("id") == team
+            is_home = home.get("id") == tid
             us, them = (home, vis) if is_home else (vis, home)
             final = (g.get("status") or "").lower() in FINAL
             start = datetime.fromisoformat(g["timeStampZulu"].replace("Z", "+00:00"))
@@ -152,7 +157,8 @@ def gamesheet_events():
                   "number": g.get("number") or None, "status": g.get("status") or None,
                   "division": (us.get("division") or {}).get("title") or None,
                   "livebarn": lb.get("broadcastUrl") or None,
-                  "link": f"https://gamesheetstats.com/seasons/{gs.SEASON}/games/{g['gameId']}"}
+                  "season": season,
+                  "link": f"https://gamesheetstats.com/seasons/{season}/games/{g['gameId']}"}
             if final:
                 ev.update(final=True, us=us.get("goals"), them=them.get("goals"),
                           result=(us.get("result") or "").upper() or None)
@@ -161,18 +167,35 @@ def gamesheet_events():
 
 
 def merge(gsev, club, gs_ok):
-    """Drop club 12U/10U game entries that GameSheet covers; borrow their address."""
-    def close(a, b, hours):
-        return abs(datetime.fromisoformat(a) - datetime.fromisoformat(b)) <= timedelta(hours=hours)
-    keep = []
-    for c in club:
-        if c["kind"] == "game" and c["team"] in gs_ok:
-            twin = next((g for g in gsev if g["team"] == c["team"] and close(g["start"], c["start"], 3)), None)
-            if twin:
-                twin.setdefault("address", c.get("address"))
+    """Drop a club 12U/10U game when GameSheet already has it.
+
+    Same game: same team and a start within 3 hours. Each GameSheet game
+    absorbs the closest club row, so Saturday morning is not paired with
+    Saturday night. GameSheet keeps the opponent, rink, and score (Outlook
+    spells Pillar as "Pilar"). The club row only contributes its street address.
+    """
+    def gap(a, b):
+        return abs(datetime.fromisoformat(a) - datetime.fromisoformat(b))
+    pairs = []
+    for i, c in enumerate(club):
+        if c["kind"] != "game" or c["team"] not in gs_ok:
+            continue
+        for j, g in enumerate(gsev):
+            if g["team"] != c["team"]:
                 continue
-        keep.append(c)
-    return gsev + keep
+            d = gap(g["start"], c["start"])
+            if d <= timedelta(hours=3):
+                pairs.append((d, i, j))
+    pairs.sort(key=lambda p: (p[0], p[1], p[2]))
+    used_c, used_g = set(), set()
+    for _d, i, j in pairs:
+        if i in used_c or j in used_g:
+            continue
+        used_c.add(i)
+        used_g.add(j)
+        gsev[j].setdefault("address", club[i].get("address"))
+        print(f"GameSheet replaces club {club[i]['team']} {club[i].get('title')!r} at {club[i]['start']}")
+    return gsev + [c for i, c in enumerate(club) if i not in used_c]
 
 
 def name_addresses(evs):
