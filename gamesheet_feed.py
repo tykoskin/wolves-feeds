@@ -53,6 +53,10 @@ GAME_RE = re.compile(r"\b(?:at|vs\.?)\b", re.I)
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "docs")
 UA = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
       "Chrome/126.0 Safari/537.36")
+# GameSheet's Cloudflare rule blocks the short Linux Chrome UA above.
+# Outlook and the other calendar fetches keep using UA.
+GAMESHEET_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
 CHUNK_RE = re.compile(r'self\.__next_f\.push\(\[1,"(.*?)"\]\)</script>', re.S)
 
 
@@ -76,7 +80,8 @@ def load_team_games(team_id, label):
     rows, notes, seen = [], [], set()
     for i, (season, tid) in enumerate(team_sources(team_id, label)):
         try:
-            found = extract_games(fetch(schedule_url(tid, season)), tid)
+            found = extract_games(
+                fetch(schedule_url(tid, season), user_agent=GAMESHEET_UA), tid)
             if not found:
                 raise RuntimeError("no games found in page")
         except Exception as e:  # noqa: BLE001
@@ -98,11 +103,12 @@ def load_team_games(team_id, label):
     return rows, notes
 
 
-def fetch(url, tries=3, accept="text/html"):
+def fetch(url, tries=3, accept="text/html", user_agent=None):
     last = None
     for n in range(tries):
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": accept})
+            req = urllib.request.Request(
+                url, headers={"User-Agent": user_agent or UA, "Accept": accept})
             with urllib.request.urlopen(req, timeout=30) as r:
                 body = r.read().decode("utf-8", "replace")
             if "Just a moment" in body[:5000] and "__next_f" not in body:
