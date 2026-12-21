@@ -494,6 +494,17 @@
   {
     "src": "sportsengine",
     "team": "8U",
+    "kind": "tournament",
+    "title": "GRAHA Jamboree",
+    "start": "2027-01-30T15:00:00-05:00",
+    "end": "2027-01-30T18:00:00-05:00",
+    "tbd": false,
+    "address": "Patterson Ice Center",
+    "uid": "e819524e-d595-4a56-a149-cb5aff497ee9@sportsengine.com"
+  },
+  {
+    "src": "sportsengine",
+    "team": "8U",
     "kind": "practice",
     "title": "Practice",
     "start": "2027-02-02T18:00:00-05:00",
